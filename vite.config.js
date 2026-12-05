@@ -56,6 +56,7 @@ export default defineConfig(() => {
         define: {
             __BUILD_FLAVOR__: JSON.stringify(buildFlavor),
             __BUILD_CHANNEL__: JSON.stringify(buildChannel),
+            __APP_VERSION__: JSON.stringify(metadataVersion),
             __ENABLE_DANMU_PRO__: 'false',
             __ENABLE_STAR_CORE__: 'true',
         },

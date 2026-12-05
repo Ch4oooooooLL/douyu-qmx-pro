@@ -1,17 +1,17 @@
 # 斗鱼全民星推荐Pro
 
-[![版本](https://img.shields.io/badge/Version-2.1.0--beta.1-blue.svg)](https://github.com/ienone/douyu-qmx-pro/releases/tag/v2.1.0-beta.1)
+[![版本](https://img.shields.io/badge/Version-2.1.2-blue.svg)](https://github.com/Ch4oooooooLL/douyu-qmx-pro/releases/tag/v2.1.2)
 [![许可证](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)[![原作者](https://img.shields.io/badge/Original-ysl--ovo-orange.svg)](https://greasyfork.org/zh-CN/users/1453821-ysl-ovo)
 - 用于自动领取斗鱼【全民星推荐】活动红包的油猴脚本
 - 本脚本基于 [ysl-ovo 的原版脚本](https://greasyfork.org/zh-CN/scripts/532514-%E6%96%97%E9%B1%BC%E5%85%A8%E6%B0%91%E6%98%9F%E6%8E%A8%E8%8D%90%E8%87%AA%E5%8A%A8%E9%A2%86%E5%8F%96) 进行二次开发，在保留核心功能的基础上，重构了整体架构并新增了可视化管理面板与统计等附加功能
 
 > [!WARNING]
-> 项目作者的测试账户也已被斗鱼活动封控，本 Beta 版本不保证功能能够正常使用。自动领取即使数量不多也可能触发限制；项目只能提示疑似风控，不会自动停止领取，也无法保证账号安全。
+> 项目作者的测试账户也已被斗鱼活动封控，本版本不保证功能能够正常使用。自动领取即使数量不多也可能触发限制；项目只能提示疑似风控，不会自动停止领取，也无法保证账号安全。
 
 ## 下载
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/ienone/douyu-qmx-pro)](https://github.com/ienone/douyu-qmx-pro/releases/latest)
-[![GitHub Release Date](https://img.shields.io/github/release-date/ienone/douyu-qmx-pro)](https://github.com/ienone/douyu-qmx-pro/releases/latest)
-[![GitHub all releases](https://img.shields.io/github/downloads/ienone/douyu-qmx-pro/total)](https://github.com/ienone/douyu-qmx-pro/releases/latest)
+[![GitHub release (latest by date)](https://img.shields.io/github/v/release/Ch4oooooooLL/douyu-qmx-pro)](https://github.com/Ch4oooooooLL/douyu-qmx-pro/releases/latest)
+[![GitHub Release Date](https://img.shields.io/github/release-date/Ch4oooooooLL/douyu-qmx-pro)](https://github.com/Ch4oooooooLL/douyu-qmx-pro/releases/latest)
+[![GitHub all releases](https://img.shields.io/github/downloads/Ch4oooooooLL/douyu-qmx-pro/total)](https://github.com/Ch4oooooooLL/douyu-qmx-pro/releases/latest)
 
 
 ---

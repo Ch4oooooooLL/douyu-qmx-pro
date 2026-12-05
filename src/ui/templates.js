@@ -156,7 +156,7 @@ export const settingsPanelTemplate = (SETTINGS) => `
         <div id="tab-about" class="tab-content">
             <div class="qmx-about-identity">
                 <strong>全民星推荐助手</strong>
-                <span class="version-tag">v2.1.2 Beta</span>
+                <span class="version-tag">v${__APP_VERSION__}</span>
             </div>
             <div class="qmx-about-links">
                 <a href="https://github.com/ienone/douyu-qmx-pro/" target="_blank" rel="noopener noreferrer">源码</a>

@@ -23,6 +23,7 @@ export default defineConfig([
                 ...globals.greasemonkey,
                 __BUILD_FLAVOR__: 'readonly',
                 __BUILD_CHANNEL__: 'readonly',
+                __APP_VERSION__: 'readonly',
                 __ENABLE_DANMU_PRO__: 'readonly',
                 __ENABLE_STAR_CORE__: 'readonly',
 
