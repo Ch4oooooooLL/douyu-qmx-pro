@@ -4,9 +4,13 @@ import { SETTINGS } from './modules/SettingsManager'
 // 静态导入
 import { ControlPage } from './modules/ControlPage';
 import { DanmuPro } from './modules/danmu/DanmuPro';
+import { installPrewarmSignal } from './modules/PrewarmSignal';
 
 (function() {
     'use strict';
+
+    // 工作页的初始化信号必须尽早挂接，不能等待 INITIAL_SCRIPT_DELAY。
+    const isPrewarmTab = installPrewarmSignal();
     /**
      * =================================================================================
      * 脚本主入口 (Main)
@@ -16,6 +20,12 @@ import { DanmuPro } from './modules/danmu/DanmuPro';
      */
     function main() {
         initHackTimer('HackTimerWorker.js');
+
+        // 工作页现在会一直保留到领取结束，不能在里面再初始化一份控制中心/弹幕助手。
+        if (isPrewarmTab) {
+            Utils.log('当前为星推荐预热工作页，保持页面运行，不初始化其他模块。');
+            return;
+        }
 
         if (!__ENABLE_STAR_CORE__) {
             Utils.log('星推荐核心已禁用，仅启动弹幕助手。');

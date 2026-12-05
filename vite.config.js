@@ -8,7 +8,7 @@ export default defineConfig(() => {
 
     const buildFlavor = 'star-only';
     const buildChannel = (process.env.BUILD_CHANNEL || 'beta').trim(); // beta | release
-    const versionBase = (process.env.VERSION_SUFFIX || '2.1.0').trim();
+    const versionBase = (process.env.VERSION_SUFFIX || '2.1.2').trim();
     const channelSuffix = buildChannel === 'beta' ? `-beta` : '';
     const metadataVersion = buildChannel === 'beta' ? `${versionBase}-beta.1` : versionBase;
     const fileName = `星推荐v2${channelSuffix}.user.js`;

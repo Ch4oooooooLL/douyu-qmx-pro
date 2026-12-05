@@ -67,16 +67,35 @@ const readDocumentCookie = (pageWindow, cookieName) => {
   }
 };
 
+const CSRF_CONFIG_SCRIPT_PATTERN =
+  /(?:cookie_pre|\\?["']?tvk\\?["']?\s*:|\\?["']?tn\\?["']?\s*:)/;
+
 const readEmbeddedCsrfConfig = (pageWindow) => {
   const scripts = Array.from(pageWindow?.document?.scripts || []);
-  const source = scripts
-    .map((script) => script.textContent || '')
-    .filter((text) => /(?:cookie_pre|["']?tvk["']?\s*:|["']?tn["']?\s*:)/.test(text))
-    .join('\n');
-  return extractDouyuCsrfConfig(source);
+  const partial = { fieldName: '', cookieName: '' };
+
+  for (const script of scripts) {
+    const text = script.textContent || '';
+    if (!text || !CSRF_CONFIG_SCRIPT_PATTERN.test(text)) continue;
+
+    const config = extractDouyuCsrfConfig(text);
+    // 新版页面可能把 $SYS 拆到多个 self.__next_f.push 脚本里，优先返回完整配置。
+    if (isCompleteCsrfConfig(config)) return config;
+    if (!partial.fieldName && config.fieldName) partial.fieldName = config.fieldName;
+    if (!partial.cookieName && config.cookieName) partial.cookieName = config.cookieName;
+  }
+
+  return partial;
 };
 
 const isCompleteCsrfConfig = (config) => Boolean(config?.fieldName && config?.cookieName);
+
+// 当前现网页面的动态 CSRF 字段名与 Cookie 名。仅在页面脚本解析失败时兜底，
+// 正常工作仍以页面内嵌配置为准。
+const FALLBACK_CSRF_CONFIG = Object.freeze({
+  fieldName: 'ctn',
+  cookieName: 'acf_ccn',
+});
 
 /**
  * =================================================================================
@@ -163,7 +182,11 @@ export const DouyuAPI = {
     }
 
     const { text, url } = await this.pageFetchText(`/${inputRoomId}`, { method: 'GET' });
-    const realRoomId = text.match(/window\.room_id\s*=\s*(\d+)/)?.[1] || '';
+    // 旧版页面暴露 window.room_id；新版 Next.js 页面把真实 RID 放在
+    // RSC 数据里的 roomInfo.room.room_id，可能带转义引号。
+    const realRoomId = text.match(/window\.room_id\s*=\s*(\d+)/)?.[1]
+      || text.match(/(?:\\?["']?)room_id(?:\\?["']?)\s*:\s*(\d+)/)?.[1]
+      || '';
     const canonicalTag = text.match(/<link\b[^>]*\brel=["'][^"']*canonical[^"']*["'][^>]*>/i)?.[0] || '';
     const canonicalUrl = canonicalTag.match(/\bhref=["']([^"']+)/i)?.[1] || '';
     const getPathRoomId = (value) => {
@@ -187,22 +210,26 @@ export const DouyuAPI = {
     if (isCompleteCsrfConfig(embedded)) {
       GM_setValue(CSRF_CONFIG_KEY, embedded);
     }
-    const config = isCompleteCsrfConfig(embedded)
+    const cached = GM_getValue(CSRF_CONFIG_KEY, {});
+    let config = isCompleteCsrfConfig(embedded)
       ? embedded
-      : GM_getValue(CSRF_CONFIG_KEY, {});
-    const fieldName = String(config?.fieldName || '');
-    const cookieName = String(config?.cookieName || '');
-    if (!fieldName || !cookieName) {
-      throw createRequestError('当前页及共享缓存中没有动态 CSRF 配置', 'auth');
+      : (isCompleteCsrfConfig(cached) ? cached : null);
+
+    if (!config) {
+      // 新版页面部分控制室页面不再内嵌 $SYS，但同站 Cookie 仍按现网约定下发。
+      config = FALLBACK_CSRF_CONFIG;
+      Utils.log('[领取路径:SNATCH] 页面缺少动态 CSRF 配置，使用现网默认字段兜底');
     }
 
+    const fieldName = String(config.fieldName || '');
+    const cookieName = String(config.cookieName || '');
     let token = readDocumentCookie(pageWindow, cookieName);
     if (!token) {
       await this.pageFetchJson(CSRF_COOKIE_PATH, { method: 'GET' });
       token = readDocumentCookie(pageWindow, cookieName);
     }
     if (!token) {
-      throw createRequestError('动态 CSRF Cookie 不可用', 'auth');
+      throw createRequestError(`动态 CSRF Cookie 不可用 (${cookieName})`, 'auth');
     }
 
     return { fieldName, token };
@@ -348,14 +375,16 @@ export const DouyuAPI = {
    * @param {number} count - 期望获取的房间数量。
    * @param {string} rid - 当前房间ID。
    * @param {number} [retries=SETTINGS.API_RETRY_COUNT] - 重试次数。
+   * @param {Set<string>|null} [excludedRoomIds] - 已在领取中的房间，避免重复探测重置服务端状态。
    * @returns {Promise<string|null>} - 单个可用URL。
    */
-  async getRoom(count, rid, retries = SETTINGS.API_RETRY_COUNT) {
+  async getRoom(count, rid, retries = SETTINGS.API_RETRY_COUNT, excludedRoomIds = null) {
     // 缓存动态字段映射作为控制页路由变化时的回退，不保存 Cookie/token。
     this.cachePageCsrfConfig();
 
     const consumeFromPool = () => {
-      const uniquePool = Array.from(new Set(this.getRoomPool()));
+      const uniquePool = Array.from(new Set(this.getRoomPool()))
+        .filter((url) => !excludedRoomIds?.has(this.getRoomIdFromUrl(url)));
       if (uniquePool.length === 0) {
         this.setRoomPool(uniquePool);
         return null;
@@ -379,7 +408,7 @@ export const DouyuAPI = {
     }
 
     // 2) 池空则拉取
-    const fetchedRooms = await this.getRooms(count, rid, retries);
+    const fetchedRooms = await this.getRooms(count, rid, retries, excludedRoomIds);
 
     // 3) 合并新池并消费
     await this.acquireRoomPoolLock();
@@ -407,9 +436,10 @@ export const DouyuAPI = {
    * @param {number} count - 期望获取的房间数量。
    * @param {string} rid - 当前房间的ID。
    * @param {number} [retries=SETTINGS.API_RETRY_COUNT] - 重试次数。
+   * @param {Set<string>|null} [excludedRoomIds] - 已在领取中的房间。
    * @returns {Promise<string[]>} - 房间链接数组。
    */
-  getRooms(count, rid, retries = SETTINGS.API_RETRY_COUNT) {
+  getRooms(count, rid, retries = SETTINGS.API_RETRY_COUNT, excludedRoomIds = null) {
     return new Promise((resolve, reject) => {
       const attempt = (remainingTries) => {
                 Utils.log(`开始调用 API 获取房间列表... (剩余重试次数: ${remainingTries})`);
@@ -431,7 +461,7 @@ export const DouyuAPI = {
               const candidates = normalizeSquareCandidates(
                 response.response.data.redBagList,
                 count * 2,
-              );
+              ).filter((item) => !excludedRoomIds?.has(item.rid));
               this.rankSquareCandidates(candidates)
                 .then((rooms) => {
                   Utils.log(`API 成功返回并排序 ${rooms.length} 个房间URL。`);

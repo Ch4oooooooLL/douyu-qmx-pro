@@ -83,7 +83,13 @@ export const createRedBagBinding = (bag, receivedAt = Date.now()) => {
 /** 返回从工作直播间打开时刻起计算的五次领取尝试偏移。 */
 export const getSnatchAttemptOffsets = (waitSec) => {
     const wait = Math.max(30, Math.round(asNumber(waitSec)));
-    const first = Math.round(wait * (wait >= 300 ? 2 / 3 : 1 / 2));
+    if (wait >= 300) {
+        // 现网唯一成功样本在 waitSec 半程左右开放；长短包从半程开始均匀覆盖到
+        // 标称结束时刻之后，避免旧调度从 2/3 才开始而错过较早的开放窗口。
+        return [wait / 2, wait * 2 / 3, wait * 5 / 6, wait, wait + 50]
+            .map((seconds) => Math.round(seconds) * 1000);
+    }
+    const first = Math.round(wait / 2);
     const nearEnd = Math.max(first + 10, wait - 20);
     return [first, nearEnd, wait, wait + 20, wait + 50].map((seconds) => seconds * 1000);
 };

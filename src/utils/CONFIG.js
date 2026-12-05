@@ -20,7 +20,8 @@ export const CONFIG = {
 
     // --- 时间控制 (ms) ---
     INITIAL_SCRIPT_DELAY: 3000, // 页面加载完成后，脚本延迟多久再开始执行，以避开页面初始化时的高资源占用期。
-    ROOM_PREWARM_DURATION: 3000, // 实测 2.2 秒可完成服务端初始化，统一留出 3 秒安全窗口。
+    ROOM_PREWARM_DURATION: 3000, // 工作页初始化后至少等待时间；新版页面通常需要 6~8 秒完成星推荐组件初始化。
+    ROOM_PREWARM_MAX_DURATION: 20000, // 工作页等待活动初始化信号的最长时间（内部策略，不在设置页暴露）。
 
     // --- UI 与交互 ---
     DRAGGABLE_BUTTON_ID: 'douyu-qmx-starter-button', // 主悬浮按钮的HTML ID。

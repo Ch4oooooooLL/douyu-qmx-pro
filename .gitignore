@@ -9,9 +9,9 @@ lerna-debug.log*
 
 node_modules
 *.local
-src/test/
-temp
-test
+# Local scratch directories (keep src/test tracked for unit-test fixtures)
+/temp
+/test
 
 # IDE
 .DS_Store

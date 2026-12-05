@@ -51,6 +51,27 @@ test('resolves one editable control room number to its hidden real RID', async (
     }
 });
 
+test('resolves a real RID from the next.js RSC payload when window.room_id is absent', async () => {
+    const originalPageFetchText = DouyuAPI.pageFetchText;
+    DouyuAPI.pageFetchText = async () => ({
+        url: 'https://www.douyu.com/12921718',
+        status: 200,
+        text: `
+            <link href="https://www.douyu.com/12921718" rel="canonical">
+            <script>self.__next_f.push([1,"{\\"roomInfo\\":{\\"room\\":{\\"room_id\\":12921718}}"])</script>
+        `,
+    });
+
+    try {
+        assert.deepEqual(await DouyuAPI.resolveRoomIdentity('12921718'), {
+            controlRoomId: '12921718',
+            realRoomId: '12921718',
+        });
+    } finally {
+        DouyuAPI.pageFetchText = originalPageFetchText;
+    }
+});
+
 test('caches only dynamic csrf field mapping and never persists the token', async () => {
     storage.clear();
     globalThis.window.document = {
@@ -75,6 +96,19 @@ test('caches only dynamic csrf field mapping and never persists the token', asyn
         token: 'control-token',
     });
     assert.equal(JSON.stringify([...storage.values()]).includes('control-token'), false);
+});
+
+test('falls back to the production csrf field when the page embeds no SYS config', async () => {
+    storage.clear();
+    globalThis.window.document = {
+        scripts: [],
+        cookie: 'acf_ccn=fallback-token',
+    };
+
+    assert.deepEqual(await DouyuAPI.getDynamicCsrf(), {
+        fieldName: 'ctn',
+        token: 'fallback-token',
+    });
 });
 
 test('candidate rooms are ordered by active prize pool and failed probes remain as fallback', async () => {
@@ -123,6 +157,43 @@ test('candidate rooms are ordered by active prize pool and failed probes remain 
         ]);
     } finally {
         DouyuAPI.getRoomRedBags = originalGetRoomRedBags;
+    }
+});
+
+test('excludes rooms that already have a running claim task before probing', async () => {
+    const originalRank = DouyuAPI.rankSquareCandidates;
+    const probed = [];
+
+    globalThis.GM_xmlhttpRequest = (options) => {
+        options.onload({
+            status: 200,
+            response: {
+                error: 0,
+                data: {
+                    redBagList: [
+                        { rid: '100', rbId: 1 },
+                        { rid: '200', rbId: 2 },
+                        { rid: '300', rbId: 3 },
+                    ],
+                },
+            },
+        });
+    };
+    DouyuAPI.rankSquareCandidates = async (candidates) => {
+        probed.push(...candidates.map((candidate) => candidate.rid));
+        return candidates.map((candidate) => `https://www.douyu.com/${candidate.rid}`);
+    };
+
+    try {
+        const rooms = await DouyuAPI.getRooms(3, '6657', 0, new Set(['200']));
+        assert.deepEqual(probed, ['100', '300']);
+        assert.deepEqual(rooms, [
+            'https://www.douyu.com/100',
+            'https://www.douyu.com/300',
+        ]);
+    } finally {
+        DouyuAPI.rankSquareCandidates = originalRank;
+        globalThis.GM_xmlhttpRequest = () => {};
     }
 });
 

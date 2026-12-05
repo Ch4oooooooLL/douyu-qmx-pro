@@ -33,6 +33,8 @@ export const Utils = {
         const allowedKeys = new Set([
             'roomId', 'bagId', 'result', 'error', 'msg', 'remainingSec',
             'intervalMs', 'durationMs', 'reason', 'httpStatus', 'rewardText',
+            'attempt', 'waitSec', 'attemptAtMs', 'readyDelayMs', 'waitedMs',
+            'probeWaitSec', 'workWaitSec', 'status', 'createAgeSec', 'workAliveAgoMs',
         ]);
         const safeDetails = Object.fromEntries(Object.entries(details)
             .filter(([key]) => allowedKeys.has(key))

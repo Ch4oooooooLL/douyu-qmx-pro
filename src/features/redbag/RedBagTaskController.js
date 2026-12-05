@@ -11,6 +11,7 @@ import {
     createRedBagBinding,
     getRedBagKey,
     getSnatchAttemptOffsets,
+    normalizeRedBag,
     selectActiveRedBag,
     summarizePrizePool,
     toDisplayPrizes,
@@ -90,7 +91,13 @@ const releaseCandidate = (task, binding, { removeState = true } = {}) => {
 const discoverCandidate = async (task) => {
     for (let attempt = 0; attempt < MAX_DISCOVERY_ATTEMPTS && !task.cancelled; attempt += 1) {
         const currentRid = task.currentRoomId || SETTINGS.CONTROL_ROOM_ID;
-        const url = await DouyuAPI.getRoom(SETTINGS.API_ROOM_FETCH_COUNT, currentRid, 0);
+        const excludedRoomIds = new Set(roomTaskIds.keys());
+        const url = await DouyuAPI.getRoom(
+            SETTINGS.API_ROOM_FETCH_COUNT,
+            currentRid,
+            0,
+            excludedRoomIds,
+        );
         if (!url) return null;
 
         const roomId = url.match(/\/(\d+)/)?.[1];
@@ -137,7 +144,7 @@ const claimBoundBag = async (task, binding, openedAt) => {
     let notReadyCount = 0;
     let lastAttemptAt = 0;
 
-    Utils.claimLog('SNATCH', '短时开页完成，等待首次领取', {
+    Utils.claimLog('SNATCH', '工作页已就绪并保持打开，等待首次领取', {
         roomId: binding.bag.rid,
         bagId: binding.bag.id,
         intervalMs: attemptOffsets[0],
@@ -152,9 +159,17 @@ const claimBoundBag = async (task, binding, openedAt) => {
             claimSource: 'snatch',
             bagId: binding.bag.id,
         });
+        Utils.claimLog('SNATCH', '安排下一次领取尝试', {
+            roomId: binding.bag.rid,
+            bagId: binding.bag.id,
+            waitSec: binding.bag.waitSec,
+            waitMs: Math.max(0, nextAttemptAt - Date.now()),
+            attemptAtMs: nextAttemptAt - openedAt,
+        });
         if (!await waitForTask(task, nextAttemptAt - Date.now())) return { stop: true };
 
         const requestedAt = Date.now();
+        const workAliveAt = task.prewarm?.readAliveAt?.() || 0;
         lastAttemptAt = requestedAt;
         GlobalState.updateTask(binding.bag.rid, 'CLAIMING', '请求可领取状态', {
             countdown: null,
@@ -174,10 +189,13 @@ const claimBoundBag = async (task, binding, openedAt) => {
             Utils.claimLog('SNATCH', '控制页领取响应', {
                 roomId: binding.bag.rid,
                 bagId: binding.bag.id,
+                attempt: attemptCount,
                 result: outcome,
                 error: response?.error,
                 msg: response?.msg,
-                durationMs: requestedAt - openedAt,
+                waitSec: binding.bag.waitSec,
+                attemptAtMs: requestedAt - openedAt,
+                workAliveAgoMs: workAliveAt ? requestedAt - workAliveAt : null,
             });
 
             if (outcome === SNATCH_OUTCOME.SUCCESS) {
@@ -304,11 +322,19 @@ const processCandidate = async (task, candidate) => {
     const binding = createRedBagBinding(candidate.bag, candidate.roomData.receivedAt);
     binding.roomName = candidate.roomData.anchorName || `房间 ${candidate.roomId}`;
     task.binding = binding;
+    Utils.claimLog('SNATCH', '绑定目标红包', {
+        roomId: candidate.roomId,
+        bagId: binding.bag.id,
+        waitSec: binding.bag.waitSec,
+        createAgeSec: binding.bag.createTime > 0
+            ? Math.max(0, Math.round(Date.now() / 1000) - binding.bag.createTime)
+            : null,
+    });
     task.currentRoomId = candidate.roomId;
     roomTaskIds.set(candidate.roomId, task.id);
     activeBagKeys.add(binding.key);
 
-    GlobalState.updateTask(candidate.roomId, 'OPENING', '短时初始化', {
+    GlobalState.updateTask(candidate.roomId, 'OPENING', '工作页初始化', {
         nickname: candidate.roomData.anchorName || `房间 ${candidate.roomId}`,
         countdown: null,
         prizes: toDisplayPrizes(binding.bag.prizeList),
@@ -319,11 +345,78 @@ const processCandidate = async (task, candidate) => {
     try {
         task.prewarm = PageLoader.openPrewarmTab(candidate.url);
         const openedAt = task.prewarm.openedAt;
-        if (!await waitForTask(task, SETTINGS.ROOM_PREWARM_DURATION)) {
-            return { stop: true };
+        const warmup = await task.prewarm.waitUntilReady({
+            minDuration: SETTINGS.ROOM_PREWARM_DURATION,
+            maxDuration: SETTINGS.ROOM_PREWARM_MAX_DURATION,
+            isCancelled: () => task.cancelled,
+        });
+
+        if (task.cancelled) return { stop: true };
+
+        Utils.claimLog(
+            'SNATCH',
+            warmup.ready
+                ? '工作页活动初始化完成'
+                : '工作页活动初始化未确认，按开页时间调度',
+            {
+                roomId: candidate.roomId,
+                bagId: binding.bag.id,
+                readyDelayMs: warmup.ready ? warmup.readyAt - openedAt : null,
+                waitedMs: Date.now() - openedAt,
+            },
+        );
+
+        if (warmup.data) {
+            const freshBag = warmup.data.redBagList.find((bag) =>
+                String(bag?.id) === String(binding.bag.id) &&
+                String(bag?.code) === String(binding.bag.code)
+            );
+            if (!freshBag) {
+                Utils.claimLog('SNATCH', '工作页未返回目标红包，放弃本次绑定', {
+                    roomId: candidate.roomId,
+                    bagId: binding.bag.id,
+                });
+                return { result: 'stale' };
+            }
+
+            const normalized = normalizeRedBag(freshBag, binding.bag.rid);
+            if (normalized.status !== 0) {
+                Utils.claimLog('SNATCH', '工作页显示红包已不在等待状态，放弃本次绑定', {
+                    roomId: candidate.roomId,
+                    bagId: binding.bag.id,
+                    status: normalized.status,
+                });
+                return { result: 'stale' };
+            }
+
+            const probeWaitSec = binding.bag.waitSec;
+            if (normalized.waitSec > 0) binding.bag.waitSec = normalized.waitSec;
+            if (normalized.prizeList.length > 0) binding.bag.prizeList = normalized.prizeList;
+            if (normalized.waitSec !== probeWaitSec) {
+                Utils.claimLog('SNATCH', '工作页等待时长与探测值不同，已改用工作页数据', {
+                    roomId: candidate.roomId,
+                    bagId: binding.bag.id,
+                    probeWaitSec,
+                    workWaitSec: normalized.waitSec,
+                });
+            }
+        } else {
+            Utils.claimLog('SNATCH', '未捕获工作页红包响应，沿用探测数据调度', {
+                roomId: candidate.roomId,
+                bagId: binding.bag.id,
+                waitSec: binding.bag.waitSec,
+            });
         }
-        task.prewarm.close();
-        task.prewarm = null;
+
+        // 工作页保持打开到领取结束：新版服务端疑似按用户在场时长建立可领状态，
+        // 过早关闭会让后续所有 snatch 持续返回 12006。关闭动作统一放在 finally。
+        // 领取调度仍以开页时刻为锚点：现网成功样本在 waitSec 半程左右开放，
+        // 长时红包不能等到 2/3 才首次尝试，否则可能错过较早的开放窗口。
+        Utils.claimLog('SNATCH', '工作页保持打开，等待领取窗口', {
+            roomId: candidate.roomId,
+            bagId: binding.bag.id,
+            waitSec: binding.bag.waitSec,
+        });
         return await claimBoundBag(task, binding, openedAt);
     } catch (error) {
         recordTerminal(binding, 'open_failed', { reason: String(error?.message || error) });

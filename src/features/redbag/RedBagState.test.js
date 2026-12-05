@@ -27,8 +27,8 @@ test('binds one active API bag without deriving a page countdown deadline', () =
 
 test('limits each bag to five waitSec-aware snatch attempts', () => {
     assert.deepEqual(getSnatchAttemptOffsets(90), [45, 70, 90, 110, 140].map((value) => value * 1000));
-    assert.deepEqual(getSnatchAttemptOffsets(300), [200, 280, 300, 320, 350].map((value) => value * 1000));
-    assert.deepEqual(getSnatchAttemptOffsets(600), [400, 580, 600, 620, 650].map((value) => value * 1000));
+    assert.deepEqual(getSnatchAttemptOffsets(300), [150, 200, 250, 300, 350].map((value) => value * 1000));
+    assert.deepEqual(getSnatchAttemptOffsets(600), [300, 400, 500, 600, 650].map((value) => value * 1000));
 });
 
 test('prioritizes the largest active prize pool', () => {

@@ -104,7 +104,7 @@ export const settingsPanelTemplate = (SETTINGS) => `
                     <input type="number" class="qmx-input" id="setting-control-room-id" value="${SETTINGS.CONTROL_ROOM_ID}">
                 </div>
                 <div class="qmx-settings-item">
-                    <label for="setting-prewarm-duration">后台页面停留时间（秒）</label>
+                    <label for="setting-prewarm-duration" title="工作页会保持打开到领取结束；此值只控制组件初始化后至少再等多久，未初始化时最长等待 20 秒">工作页初始化等待（秒）</label>
                     <input type="number" class="qmx-input" id="setting-prewarm-duration" min="0.5" max="15" step="0.5" value="${SETTINGS.ROOM_PREWARM_DURATION / 1000}">
                 </div>
                 <div class="qmx-settings-item">
@@ -156,7 +156,7 @@ export const settingsPanelTemplate = (SETTINGS) => `
         <div id="tab-about" class="tab-content">
             <div class="qmx-about-identity">
                 <strong>全民星推荐助手</strong>
-                <span class="version-tag">v2.1.0 Beta</span>
+                <span class="version-tag">v2.1.2 Beta</span>
             </div>
             <div class="qmx-about-links">
                 <a href="https://github.com/ienone/douyu-qmx-pro/" target="_blank" rel="noopener noreferrer">源码</a>
